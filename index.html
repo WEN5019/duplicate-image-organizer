@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f5f1">
+  <title>圖片整理器｜找出重複圖片</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #20231f;
+      --muted: #72776e;
+      --line: #e5e7df;
+      --paper: #fff;
+      --canvas: #f5f5f1;
+      --green: #315f48;
+      --green-dark: #234735;
+      --green-soft: #eaf2eb;
+      --amber: #8b5c18;
+      --amber-soft: #fbf2df;
+      font-family: "Segoe UI", "Microsoft JhengHei", system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); background: var(--canvas); }
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    .shell { width: min(1120px, calc(100% - 40px)); margin: 0 auto; padding: 52px 0 72px; }
+    .eyebrow { color: var(--green); font-size: 12px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+    h1 { margin: 9px 0 10px; font-size: clamp(30px, 5vw, 42px); line-height: 1.12; letter-spacing: -.04em; }
+    .intro { max-width: 650px; margin: 0; color: var(--muted); font-size: 15px; line-height: 1.7; }
+    .panel { margin-top: 30px; padding: 22px; border: 1px solid var(--line); border-radius: 18px; background: var(--paper); box-shadow: 0 5px 24px #1d2a1708; }
+    .select-row { display: flex; align-items: center; flex-wrap: wrap; gap: 13px; }
+    .primary, .secondary { min-height: 43px; padding: 0 17px; border: 1px solid transparent; border-radius: 10px; font-weight: 680; }
+    .primary { color: white; background: var(--green); }
+    .primary:hover { background: var(--green-dark); }
+    .primary:disabled, .secondary:disabled { opacity: .48; cursor: not-allowed; }
+    .secondary { color: var(--ink); border-color: var(--line); background: white; }
+    .secondary:hover { background: #f8f9f5; }
+    .folder-name { min-width: 130px; color: var(--muted); font-size: 13px; }
+    .status { min-height: 21px; margin-top: 16px; color: var(--muted); font-size: 13px; }
+    .progress { height: 5px; margin-top: 10px; overflow: hidden; border-radius: 10px; background: #edf0e9; }
+    .progress > span { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--green); transition: width .2s; }
+    .note { margin: 13px 0 0; color: var(--muted); font-size: 12px; line-height: 1.65; }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 20px; }
+    .stat { padding: 15px 16px; border: 1px solid var(--line); border-radius: 13px; background: #fdfdfa; }
+    .stat strong { display: block; font-size: 25px; line-height: 1.15; }
+    .stat span { display: block; margin-top: 5px; color: var(--muted); font-size: 12px; }
+    .toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin: 26px 0 0; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 5px; padding: 4px; border: 1px solid var(--line); border-radius: 11px; background: #f7f8f4; }
+    .tab { padding: 9px 13px; border: 0; border-radius: 8px; color: var(--muted); background: transparent; font-size: 13px; font-weight: 650; }
+    .tab.active { color: var(--ink); background: white; box-shadow: 0 1px 4px #17201112; }
+    .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
+    .selected-count { color: var(--muted); font-size: 12px; }
+    .results { margin-top: 18px; }
+    .empty { padding: 46px 20px; border: 1px dashed #d9ddd3; border-radius: 15px; color: var(--muted); text-align: center; line-height: 1.7; }
+    .group { margin-bottom: 17px; overflow: hidden; border: 1px solid var(--line); border-radius: 15px; background: white; }
+    .group-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 13px 16px; border-bottom: 1px solid var(--line); background: #fbfcf9; }
+    .group-title { font-size: 13px; font-weight: 720; }
+    .group-sub { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; font-weight: 450; }
+    .badge { padding: 5px 8px; border-radius: 99px; color: var(--green); background: var(--green-soft); font-size: 11px; font-weight: 680; white-space: nowrap; }
+    .badge.similar { color: var(--amber); background: var(--amber-soft); }
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1px; background: var(--line); }
+    .card { min-width: 0; padding: 12px; background: white; }
+    .preview { display: grid; width: 100%; height: 154px; place-items: center; overflow: hidden; border-radius: 9px; background-color: #f1f2ee; background-image: linear-gradient(45deg, #e7e9e3 25%, transparent 25%), linear-gradient(-45deg, #e7e9e3 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e7e9e3 75%), linear-gradient(-45deg, transparent 75%, #e7e9e3 75%); background-position: 0 0, 0 7px, 7px -7px, -7px 0; background-size: 14px 14px; }
+    .preview img { width: 100%; height: 100%; object-fit: contain; }
+    .file-name { margin-top: 10px; overflow: hidden; font-size: 12px; font-weight: 690; text-overflow: ellipsis; white-space: nowrap; }
+    .file-path { margin-top: 3px; overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+    .file-meta { margin-top: 7px; color: var(--muted); font-size: 11px; }
+    .pick { display: flex; align-items: center; gap: 7px; margin-top: 10px; padding-top: 9px; border-top: 1px solid #f0f1ec; color: #4f554c; font-size: 12px; }
+    .pick input { width: 15px; height: 15px; accent-color: var(--green); }
+    .footer { margin-top: 24px; color: #898d85; font-size: 11px; line-height: 1.7; }
+    .hidden { display: none !important; }
+    @media (max-width: 600px) {
+      .shell { width: min(100% - 26px, 1120px); padding-top: 32px; }
+      .panel { padding: 16px; }
+      .stats { gap: 7px; }
+      .stat { padding: 12px 10px; }
+      .stat strong { font-size: 21px; }
+      .stat span { font-size: 10px; }
+      .toolbar { align-items: stretch; }
+      .actions { justify-content: space-between; }
+      .cards { grid-template-columns: repeat(auto-fill, minmax(155px, 1fr)); }
+      .preview { height: 122px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <div class="eyebrow">Local image utility</div>
+    <h1>找出重複圖片</h1>
+    <p class="intro">比對圖片實際顯示的內容，不看檔名。先檢視比對結果，再把勾選的項目整理到「重複圖片」資料夾。</p>
+
+    <section class="panel" aria-label="選擇圖片資料夾">
+      <div class="select-row">
+        <button id="chooseButton" class="primary">選擇圖片資料夾</button>
+        <span id="folderName" class="folder-name">尚未選擇資料夾</span>
+        <input id="folderInput" class="hidden" type="file" webkitdirectory multiple accept="image/*">
+      </div>
+      <div id="status" class="status" aria-live="polite">支援 JPG、PNG、WebP、GIF、BMP、AVIF。圖片只在此瀏覽器中分析。</div>
+      <div id="progress" class="progress hidden"><span id="progressBar"></span></div>
+      <p class="note">「內容相同」會忽略檔名、格式與圖片中繼資料，直接比對解碼後的像素。「視覺相似」可找出尺寸或壓縮不同的同一張圖，請先檢視縮圖。動畫圖片只比對第一格。</p>
+    </section>
+
+    <section id="summary" class="hidden" aria-label="掃描摘要">
+      <div class="stats">
+        <div class="stat"><strong id="fileCount">0</strong><span>已分析圖片</span></div>
+        <div class="stat"><strong id="exactCount">0</strong><span>內容相同的群組</span></div>
+        <div class="stat"><strong id="similarCount">0</strong><span>視覺相似的群組</span></div>
+      </div>
+      <div class="toolbar">
+        <div class="tabs" role="tablist" aria-label="比對結果">
+          <button class="tab active" data-tab="similar" role="tab">視覺相似</button>
+          <button class="tab" data-tab="exact" role="tab">內容相同</button>
+          <button class="tab" data-tab="all" role="tab">全部結果</button>
+        </div>
+        <div class="actions">
+          <span id="selectedCount" class="selected-count">已勾選 0 張</span>
+          <button id="csvButton" class="secondary">匯出清單 CSV</button>
+          <button id="organizeButton" class="primary" disabled>複製到「重複圖片」</button>
+        </div>
+      </div>
+      <div id="results" class="results"></div>
+    </section>
+    <p class="footer">整理功能會把勾選圖片複製到所選資料夾裡的「重複圖片」子資料夾，保留原始檔案。若瀏覽器不支援資料夾寫入，可檢視結果並匯出 CSV。</p>
+  </main>
+
+  <script>
+    "use strict";
+    const DUPLICATE_FOLDER = "重複圖片";
+    const IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "webp", "gif", "bmp", "avif"]);
+    const MAX_EXACT_PIXELS = 20_000_000;
+    const SIMILARITY_THRESHOLD = 6;
+    const state = { root: null, records: [], exactGroups: [], similarGroups: [], selected: new Set(), tab: "similar", busy: false };
+    const $ = (id) => document.getElementById(id);
+    const button = $("chooseButton");
+    const input = $("folderInput");
+    const progress = $("progress");
+    const progressBar = $("progressBar");
+
+    button.addEventListener("click", async () => {
+      if (window.showDirectoryPicker) {
+        try {
+          const root = await window.showDirectoryPicker({ mode: "readwrite" });
+          state.root = root;
+          await scanHandleFolder(root);
+        } catch (error) {
+          if (error.name !== "AbortError") setStatus(`無法開啟資料夾：${error.message}`);
+        }
+      } else {
+        state.root = null;
+        input.click();
+      }
+    });
+
+    input.addEventListener("change", async () => {
+      const files = Array.from(input.files || []);
+      if (!files.length) return;
+      const rootName = files[0].webkitRelativePath.split("/")[0] || "已選資料夾";
+      $("folderName").textContent = rootName;
+      await analyzeFiles(files.map(file => ({ file, path: file.webkitRelativePath || file.name, handle: null })));
+      input.value = "";
+    });
+
+    async function scanHandleFolder(root) {
+      $("folderName").textContent = root.name;
+      setStatus("正在讀取資料夾內容…");
+      const entries = [];
+      async function walk(dir, prefix) {
+        for await (const [name, handle] of dir.entries()) {
+          if (!prefix && name === DUPLICATE_FOLDER) continue;
+          const path = prefix ? `${prefix}/${name}` : name;
+          if (handle.kind === "directory") await walk(handle, path);
+          else if (isImage(name)) entries.push({ file: await handle.getFile(), path, handle });
+        }
+      }
+      try {
+        await walk(root, "");
+        await analyzeFiles(entries);
+      } catch (error) {
+        setStatus(`讀取資料夾失敗：${error.message}`);
+      }
+    }
+
+    function isImage(name) {
+      const dot = name.lastIndexOf(".");
+      return dot >= 0 && IMAGE_EXTENSIONS.has(name.slice(dot + 1).toLowerCase());
+    }
+
+    async function analyzeFiles(items) {
+      state.busy = true;
+      state.records = [];
+      state.exactGroups = [];
+      state.similarGroups = [];
+      state.selected.clear();
+      $("summary").classList.remove("hidden");
+      progress.classList.remove("hidden");
+      $("results").innerHTML = "";
+      button.disabled = true;
+      $("organizeButton").disabled = true;
+      const candidates = items.filter(item => isImage(item.file.name));
+      let skipped = 0;
+      for (let i = 0; i < candidates.length; i++) {
+        const item = candidates[i];
+        setStatus(`正在分析 ${i + 1} / ${candidates.length}：${item.file.name}`);
+        progressBar.style.width = `${Math.round((i / Math.max(1, candidates.length)) * 100)}%`;
+        try {
+          state.records.push(await analyzeOne(item));
+        } catch (error) {
+          skipped++;
+        }
+        if (i % 4 === 3) await new Promise(resolve => setTimeout(resolve, 0));
+      }
+      progressBar.style.width = "100%";
+      state.busy = false;
+      button.disabled = false;
+      buildGroups();
+      renderSummary();
+      render();
+      const tail = skipped ? `；${skipped} 張無法解碼或太大而略過` : "";
+      setStatus(`分析完成，共分析 ${state.records.length} 張圖片${tail}。`);
+      updateSelectionControls();
+      setTimeout(() => progress.classList.add("hidden"), 700);
+    }
+
+    async function analyzeOne(item) {
+      const bitmap = await createImageBitmap(item.file);
+      const width = bitmap.width;
+      const height = bitmap.height;
+      if (!width || !height) { bitmap.close(); throw new Error("empty image"); }
+      const smallCanvas = document.createElement("canvas");
+      smallCanvas.width = 32;
+      smallCanvas.height = 32;
+      const smallCtx = smallCanvas.getContext("2d", { willReadFrequently: true });
+      smallCtx.drawImage(bitmap, 0, 0, 32, 32);
+      const visualSignature = makePerceptualHash(smallCtx.getImageData(0, 0, 32, 32).data);
+      let exactKey = null;
+      if (width * height <= MAX_EXACT_PIXELS) {
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        ctx.drawImage(bitmap, 0, 0);
+        const pixels = ctx.getImageData(0, 0, width, height).data;
+        const digest = await crypto.subtle.digest("SHA-256", pixels);
+        exactKey = `${width}x${height}:${toHex(digest)}`;
+      }
+      const previewCanvas = document.createElement("canvas");
+      previewCanvas.width = Math.min(width, 720);
+      previewCanvas.height = Math.max(1, Math.round(height * previewCanvas.width / width));
+      previewCanvas.getContext("2d").drawImage(bitmap, 0, 0, previewCanvas.width, previewCanvas.height);
+      const preview = previewCanvas.toDataURL("image/jpeg", .78);
+      bitmap.close();
+      return { file: item.file, path: item.path, handle: item.handle, width, height, exactKey, phash: visualSignature.bits, color: visualSignature.color, preview, index: state.records.length };
+    }
+
+    function toHex(buffer) {
+      return Array.from(new Uint8Array(buffer), byte => byte.toString(16).padStart(2, "0")).join("");
+    }
+
+    const dctCos = Array.from({ length: 8 }, (_, u) => Array.from({ length: 32 }, (_, x) => Math.cos(((2 * x + 1) * u * Math.PI) / 64)));
+    function makePerceptualHash(rgba) {
+      const gray = new Float32Array(32 * 32);
+      const color = [0, 0, 0];
+      for (let i = 0; i < gray.length; i++) {
+        const j = i * 4;
+        color[0] += rgba[j];
+        color[1] += rgba[j + 1];
+        color[2] += rgba[j + 2];
+        gray[i] = 0.299 * rgba[j] + 0.587 * rgba[j + 1] + 0.114 * rgba[j + 2];
+      }
+      const values = [];
+      for (let v = 0; v < 8; v++) {
+        for (let u = 0; u < 8; u++) {
+          let sum = 0;
+          for (let y = 0; y < 32; y++) {
+            const cy = dctCos[v][y];
+            for (let x = 0; x < 32; x++) sum += gray[y * 32 + x] * dctCos[u][x] * cy;
+          }
+          values.push(sum);
+        }
+      }
+      const sorted = values.slice(1).sort((a, b) => a - b);
+      const median = sorted[Math.floor(sorted.length / 2)];
+      return {
+        bits: values.slice(1).map(value => value >= median ? "1" : "0").join(""),
+        color: color.map(channel => channel / gray.length)
+      };
+    }
+
+    function bitDistance(a, b) {
+      let distance = 0;
+      for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) distance++;
+      return distance;
+    }
+
+    function buildGroups() {
+      const exactMap = new Map();
+      for (const record of state.records) {
+        if (!record.exactKey) continue;
+        if (!exactMap.has(record.exactKey)) exactMap.set(record.exactKey, []);
+        exactMap.get(record.exactKey).push(record);
+      }
+      state.exactGroups = Array.from(exactMap.values()).filter(group => group.length > 1);
+
+      // Compare one representative per exact-pixel group. A BK-tree avoids comparing every pair.
+      const units = [];
+      const byExact = new Map();
+      for (const record of state.records) {
+        const key = record.exactKey || `large:${record.index}`;
+        if (!byExact.has(key)) {
+          const unit = { key, records: [], phash: record.phash, color: record.color, ratio: record.width / record.height };
+          byExact.set(key, unit);
+          units.push(unit);
+        }
+        byExact.get(key).records.push(record);
+      }
+      const parent = units.map((_, i) => i);
+      const find = x => parent[x] === x ? x : (parent[x] = find(parent[x]));
+      const union = (a, b) => { a = find(a); b = find(b); if (a !== b) parent[b] = a; };
+      let tree = null;
+      for (let index = 0; index < units.length; index++) {
+        const hash = units[index].phash;
+        if (!tree) { tree = { hash, indices: [index], children: new Map() }; continue; }
+        const query = node => {
+          const dist = bitDistance(hash, node.hash);
+          if (dist <= SIMILARITY_THRESHOLD) {
+            const match = node.indices.find(other => compatibleAppearance(units[index], units[other]));
+            if (match !== undefined) union(index, match);
+          }
+          const low = dist - SIMILARITY_THRESHOLD;
+          const high = dist + SIMILARITY_THRESHOLD;
+          for (const [edge, child] of node.children) if (edge >= low && edge <= high) query(child);
+        };
+        query(tree);
+        let node = tree;
+        while (true) {
+          const dist = bitDistance(hash, node.hash);
+          if (dist === 0) { node.indices.push(index); break; }
+          if (!node.children.has(dist)) { node.children.set(dist, { hash, indices: [index], children: new Map() }); break; }
+          node = node.children.get(dist);
+        }
+      }
+      const clusters = new Map();
+      units.forEach((unit, i) => {
+        const root = find(i);
+        if (!clusters.has(root)) clusters.set(root, []);
+        clusters.get(root).push(...unit.records);
+      });
+      state.similarGroups = Array.from(clusters.values()).filter(group => {
+        if (group.length < 2) return false;
+        const keys = new Set(group.map(record => record.exactKey || `large:${record.index}`));
+        return keys.size > 1;
+      });
+
+      state.selected.clear();
+      const covered = new Set();
+      for (const group of state.similarGroups) {
+        const keep = bestRecord(group);
+        for (const record of group) { covered.add(record.index); if (record.index !== keep.index) state.selected.add(record.index); }
+      }
+      for (const group of state.exactGroups) {
+        if (group.some(record => covered.has(record.index))) continue;
+        const keep = bestRecord(group);
+        for (const record of group) if (record.index !== keep.index) state.selected.add(record.index);
+      }
+    }
+
+    function bestRecord(group) {
+      return [...group].sort((a, b) => (b.width * b.height) - (a.width * a.height) || b.file.size - a.file.size || a.path.localeCompare(b.path))[0];
+    }
+
+    function compatibleAppearance(a, b) {
+      const ratioDifference = Math.abs(a.ratio / b.ratio - 1);
+      const colorDifference = Math.sqrt(a.color.reduce((sum, value, index) => sum + (value - b.color[index]) ** 2, 0) / 3);
+      return ratioDifference <= 0.04 && colorDifference <= 48;
+    }
+
+    function renderSummary() {
+      $("fileCount").textContent = state.records.length;
+      $("exactCount").textContent = state.exactGroups.length;
+      $("similarCount").textContent = state.similarGroups.length;
+      $("summary").classList.remove("hidden");
+    }
+
+    function render() {
+      const results = $("results");
+      results.innerHTML = "";
+      const groups = state.tab === "exact" ? state.exactGroups : state.tab === "similar" ? state.similarGroups : [...state.similarGroups, ...state.exactGroups.filter(group => !state.similarGroups.some(cluster => group.every(item => cluster.some(row => row.index === item.index))))];
+      if (!groups.length) {
+        results.innerHTML = `<div class="empty">${state.records.length ? "這個類別沒有找到重複圖片。" : "這個資料夾裡沒有可分析的圖片。"}</div>`;
+        return;
+      }
+      groups.forEach((group, groupIndex) => {
+        const isSimilar = state.tab === "similar" || (state.tab === "all" && state.similarGroups.includes(group));
+        const section = document.createElement("section");
+        section.className = "group";
+        const head = document.createElement("div");
+        head.className = "group-head";
+        const title = document.createElement("div");
+        title.innerHTML = `<span class="group-title">群組 ${groupIndex + 1} · ${group.length} 張圖片</span><span class="group-sub">${isSimilar ? `感知雜湊距離 ≤ ${SIMILARITY_THRESHOLD}，且長寬比例與色彩接近；建議保留解析度最高的一張` : "解碼後像素完全相同；已建議保留一張"}</span>`;
+        const badge = document.createElement("span");
+        badge.className = `badge${isSimilar ? " similar" : ""}`;
+        badge.textContent = isSimilar ? "視覺相似" : "內容相同";
+        head.append(title, badge);
+        const cards = document.createElement("div");
+        cards.className = "cards";
+        [...group].sort((a, b) => a.path.localeCompare(b.path)).forEach(record => cards.appendChild(makeCard(record)));
+        section.append(head, cards);
+        results.appendChild(section);
+      });
+    }
+
+    function makeCard(record) {
+      const card = document.createElement("article");
+      card.className = "card";
+      const preview = document.createElement("div");
+      preview.className = "preview";
+      const image = document.createElement("img");
+      image.src = record.preview;
+      image.alt = "";
+      image.loading = "lazy";
+      preview.appendChild(image);
+      const name = document.createElement("div");
+      name.className = "file-name";
+      name.textContent = record.file.name;
+      name.title = record.path;
+      const path = document.createElement("div");
+      path.className = "file-path";
+      path.textContent = record.path;
+      path.title = record.path;
+      const meta = document.createElement("div");
+      meta.className = "file-meta";
+      meta.textContent = `${record.width.toLocaleString()} × ${record.height.toLocaleString()} · ${formatSize(record.file.size)}`;
+      const label = document.createElement("label");
+      label.className = "pick";
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = state.selected.has(record.index);
+      checkbox.addEventListener("change", () => {
+        if (checkbox.checked) state.selected.add(record.index); else state.selected.delete(record.index);
+        updateSelectionControls();
+      });
+      const caption = document.createElement("span");
+      caption.textContent = state.selected.has(record.index) ? "整理此副本" : "保留此圖片";
+      checkbox.addEventListener("change", () => { caption.textContent = checkbox.checked ? "整理此副本" : "保留此圖片"; });
+      label.append(checkbox, caption);
+      card.append(preview, name, path, meta, label);
+      return card;
+    }
+
+    function formatSize(bytes) {
+      if (bytes < 1024) return `${bytes} B`;
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+      return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+    }
+
+    function updateSelectionControls() {
+      $("selectedCount").textContent = `已勾選 ${state.selected.size} 張`;
+      $("organizeButton").disabled = state.selected.size === 0 || !state.root || state.busy;
+    }
+
+    document.querySelectorAll(".tab").forEach(tab => tab.addEventListener("click", () => {
+      document.querySelectorAll(".tab").forEach(item => item.classList.toggle("active", item === tab));
+      state.tab = tab.dataset.tab;
+      render();
+    }));
+
+    $("csvButton").addEventListener("click", () => {
+      const lines = [["狀態", "檔案路徑", "寬", "高", "大小位元組"]];
+      const repeated = new Set([...state.exactGroups, ...state.similarGroups].flatMap(group => group.map(record => record.index)));
+      for (const record of state.records) {
+        if (!repeated.has(record.index)) continue;
+        lines.push([state.selected.has(record.index) ? "建議整理" : "建議保留", record.path, record.width, record.height, record.file.size]);
+      }
+      const csv = "\uFEFF" + lines.map(row => row.map(value => `"${String(value).replaceAll('"', '""')}"`).join(",")).join("\r\n");
+      download(new Blob([csv], { type: "text/csv;charset=utf-8" }), "重複圖片清單.csv");
+    });
+
+    $("organizeButton").addEventListener("click", async () => {
+      if (!state.root || state.selected.size === 0) return;
+      const selectedRecords = [...state.selected].map(index => state.records[index]).filter(record => record.handle);
+      if (selectedRecords.length !== state.selected.size) {
+        setStatus("目前選取方式只能匯出清單，請使用支援資料夾存取的瀏覽器重新選擇資料夾。");
+        return;
+      }
+      const action = $("organizeButton");
+      action.disabled = true;
+      try {
+        const folder = await state.root.getDirectoryHandle(DUPLICATE_FOLDER, { create: true });
+        const used = new Set();
+        for await (const [name, handle] of folder.entries()) if (handle.kind === "file") used.add(name.toLowerCase());
+        let copied = 0;
+        for (const record of selectedRecords) {
+          let base = record.file.name;
+          if (used.has(base.toLowerCase())) {
+            const dot = base.lastIndexOf(".");
+            const stem = dot > 0 ? base.slice(0, dot) : base;
+            const extension = dot > 0 ? base.slice(dot) : "";
+            let suffix = 2;
+            while (used.has(`${stem} (${suffix})${extension}`.toLowerCase())) suffix++;
+            base = `${stem} (${suffix})${extension}`;
+          }
+          const target = await folder.getFileHandle(base, { create: true });
+          const writable = await target.createWritable();
+          await writable.write(record.file);
+          await writable.close();
+          used.add(base.toLowerCase());
+          copied++;
+          setStatus(`已整理 ${copied} / ${selectedRecords.length} 張…`);
+        }
+        setStatus(`完成：已複製 ${copied} 張到「${DUPLICATE_FOLDER}」資料夾，原始圖片仍保留。`);
+      } catch (error) {
+        setStatus(`整理未完成：${error.message}`);
+      } finally {
+        updateSelectionControls();
+      }
+    });
+
+    function download(blob, name) {
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = name;
+      anchor.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function setStatus(message) { $("status").textContent = message; }
+  </script>
+</body>
+</html>
+
