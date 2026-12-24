@@ -119,6 +119,7 @@
         </div>
         <div class="actions">
           <span id="selectedCount" class="selected-count">已勾選 0 張</span>
+          <button id="selectAllButton" class="secondary" title="只影響目前頁籤顯示的重複圖片" disabled>全部勾選</button>
           <button id="csvButton" class="secondary">匯出清單 CSV</button>
           <button id="organizeButton" class="primary" disabled>複製到「重複圖片」</button>
           <button id="deleteButton" class="danger" disabled>刪除勾選圖片</button>
@@ -475,12 +476,21 @@
       $("summary").classList.remove("hidden");
     }
 
+    function getVisibleGroups() {
+      return state.tab === "exact" ? state.exactGroups : state.tab === "similar" ? state.similarGroups : [...state.similarGroups, ...state.exactGroups.filter(group => !state.similarGroups.some(cluster => group.every(item => cluster.some(row => row.index === item.index))))];
+    }
+
+    function getVisibleRecordIndices() {
+      return [...new Set(getVisibleGroups().flatMap(group => group.map(record => record.index)))];
+    }
+
     function render() {
       const results = $("results");
       results.innerHTML = "";
-      const groups = state.tab === "exact" ? state.exactGroups : state.tab === "similar" ? state.similarGroups : [...state.similarGroups, ...state.exactGroups.filter(group => !state.similarGroups.some(cluster => group.every(item => cluster.some(row => row.index === item.index))))];
+      const groups = getVisibleGroups();
       if (!groups.length) {
         results.innerHTML = `<div class="empty">${state.records.length ? "這個類別沒有找到重複圖片。" : "這個資料夾裡沒有可分析的圖片。"}</div>`;
+        updateSelectionControls();
         return;
       }
       groups.forEach((group, groupIndex) => {
@@ -501,6 +511,7 @@
         section.append(head, cards);
         results.appendChild(section);
       });
+      updateSelectionControls();
     }
 
     function makeCard(record) {
@@ -549,6 +560,10 @@
 
     function updateSelectionControls() {
       $("selectedCount").textContent = `已勾選 ${state.selected.size} 張`;
+      const visibleIndices = getVisibleRecordIndices();
+      const allVisibleSelected = visibleIndices.length > 0 && visibleIndices.every(index => state.selected.has(index));
+      $("selectAllButton").textContent = allVisibleSelected ? "全部取消勾選" : "全部勾選";
+      $("selectAllButton").disabled = state.busy || visibleIndices.length === 0;
       const selectedRecords = [...state.selected].map(index => state.records[index]);
       $("organizeButton").disabled = state.selected.size === 0 || !state.root || selectedRecords.some(record => !record?.handle) || state.busy;
       $("deleteButton").disabled = state.selected.size === 0 || selectedRecords.some(record => !record?.parentHandle) || state.busy;
@@ -559,6 +574,17 @@
       state.tab = tab.dataset.tab;
       render();
     }));
+
+    $("selectAllButton").addEventListener("click", () => {
+      const visibleIndices = getVisibleRecordIndices();
+      if (!visibleIndices.length) return;
+      const allVisibleSelected = visibleIndices.every(index => state.selected.has(index));
+      for (const index of visibleIndices) {
+        if (allVisibleSelected) state.selected.delete(index);
+        else state.selected.add(index);
+      }
+      render();
+    });
 
     $("csvButton").addEventListener("click", () => {
       const lines = [["狀態", "檔案路徑", "寬", "高", "大小位元組"]];
