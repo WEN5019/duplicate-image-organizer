@@ -565,7 +565,7 @@
       const repeated = new Set([...state.exactGroups, ...state.similarGroups].flatMap(group => group.map(record => record.index)));
       for (const record of state.records) {
         if (!repeated.has(record.index)) continue;
-        lines.push([state.selected.has(record.index) ? "建議整理" : "建議保留", record.path, record.width, record.height, record.file.size]);
+        lines.push([state.selected.has(record.index) ? "已勾選" : "建議保留", record.path, record.width, record.height, record.file.size]);
       }
       const csv = "\uFEFF" + lines.map(row => row.map(value => `"${String(value).replaceAll('"', '""')}"`).join(",")).join("\r\n");
       download(new Blob([csv], { type: "text/csv;charset=utf-8" }), "重複圖片清單.csv");
